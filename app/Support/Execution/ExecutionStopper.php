@@ -4,6 +4,7 @@ namespace App\Support\Execution;
 
 use App\Models\ExecutionRun;
 use App\Models\ExecutionTask;
+use App\Models\Story;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -39,6 +40,8 @@ class ExecutionStopper
         ExecutionTask::query()->where('execution_run_id', $run->id)->whereNotIn('status', self::KEEP)
             ->update(['status' => 'CANCELLED', 'last_error' => self::CODE]);
 
+        self::closeStory($run);
+
         $project = $run->project();
         if ($project?->workspace_path) {
             // Penanda dibaca pelari agen (OpenCode) tiap setengah detik; berlaku 10 menit.
@@ -63,6 +66,19 @@ class ExecutionStopper
         } catch (Throwable) {
             return null; // eksekusi berikutnya tetap memulihkan lewat recoverLeftovers()
         }
+    }
+
+    /**
+     * Menghentikan paksa adalah keputusan PO: story yang belum diputuskan ditutup GAGAL
+     * supaya tidak menggantung menunggu "Tandai Gagal". Story GAGAL tetap bisa dijalankan ulang.
+     */
+    public static function closeStory(ExecutionRun $run): void
+    {
+        Story::query()->whereKey($run->story_id)->whereNull('acceptance_status')->update([
+            'acceptance_status' => 'GAGAL',
+            'accepted_execution_run_id' => $run->id,
+            'accepted_at' => now(),
+        ]);
     }
 
     public static function wasStopped(?ExecutionRun $run): bool

@@ -8,9 +8,12 @@
     $running = $tasks->where('status', 'IN_PROGRESS')->count();
     $failed = in_array($run->status, ['FAILED', 'BLOCKED', 'NEEDS_PO'], true);
     $summaryText = (string) $run->summary;
+    $stoppedByPo = $run->error_code === \App\Support\Execution\ExecutionStopper::CODE;
 
     $s1 = $total > 0 || $run->status !== 'QUEUED';
-    $s2 = in_array($run->status, ['EXECUTING', 'REVIEWING', 'QA_REVIEW', 'MERGING', 'COMPLETED'], true) || $done > 0;
+    // Perintah chat disetujui otomatis; izin yang sudah APPROVED tetap "disetujui" walau run lalu berhenti.
+    $s2 = in_array($run->status, ['EXECUTING', 'REVIEWING', 'QA_REVIEW', 'MERGING', 'COMPLETED'], true) || $done > 0
+        || $run->permissionRequest?->status === 'APPROVED';
     $s3 = $total > 0 && $done === $total;
     $s4 = $run->qa_finished_at !== null || in_array($run->status, ['MERGING', 'COMPLETED'], true);
     $s5 = $run->status === 'COMPLETED';
@@ -23,9 +26,11 @@
     elseif (! $s5) { $percent = 90; }
     else { $percent = $s6 ? 100 : 95; }
 
-    $stepState = function (bool $complete, bool $active, bool $error = false): string {
-        if ($error) { return 'is-error'; }
+    $stepState = function (bool $complete, bool $active, bool $error = false) use ($stoppedByPo): string {
         if ($complete) { return 'is-done'; }
+        // Dihentikan PO bukan kegagalan: langkah yang belum tercapai tampil netral.
+        if ($stoppedByPo) { return ''; }
+        if ($error) { return 'is-error'; }
         return $active ? 'is-active' : '';
     };
 
@@ -38,7 +43,7 @@
          'state' => $stepState($s3, $s2 && ! $s3, $failed && $s2 && ! $s3)],
         ['label' => 'QA', 'meta' => (int) $run->qa_rounds > 0 ? 'putaran '.(int) $run->qa_rounds : (($run->qa_mode ?? 'per_task') === 'batch' ? 'sekali di akhir' : 'per task'),
          'state' => $stepState($s4, $s3 && ! $s4, $failed && $s3 && ! $s4)],
-        ['label' => 'Selesai', 'meta' => $s5 ? 'run ditutup' : 'menunggu',
+        ['label' => 'Selesai', 'meta' => $s5 ? 'run ditutup' : ($stoppedByPo ? 'dihentikan PO' : ($failed ? 'gagal' : 'menunggu')),
          'state' => $stepState($s5, $s4 && ! $s5, $failed)],
         ['label' => 'Demo', 'meta' => $s6 ? 'sehat' : 'belum diverifikasi',
          'state' => $stepState($s6, $s5 && ! $s6)],
@@ -121,6 +126,8 @@
 @if ($story->isAccepted() && $story->accepted_execution_run_id && (int) $story->accepted_execution_run_id !== (int) $run->id)
     {{-- Keputusan story diambil pada eksekusi lain: jangan tampil seolah eksekusi ini yang diterima. --}}
     <div class="notice-bar"><span class="notice-icon">i</span><p>Story ini sudah diputuskan <strong>{{ $story->acceptanceLabel() }}</strong> pada <a class="text-link" href="{{ route('stories.executions.show', [$story, $story->accepted_execution_run_id]) }}">eksekusi #{{ $story->accepted_execution_run_id }}</a> ({{ $story->accepted_at?->format('d M Y H:i') }}). Eksekusi #{{ $run->id }} ini {{ $run->status === 'COMPLETED' ? 'tidak dipakai' : 'tidak berhasil dan tidak ikut ke kode utama' }}.</p></div>
+@elseif ($story->isAccepted() && $stoppedByPo)
+    <div class="notice-bar"><span class="notice-icon">i</span><p><strong>Eksekusi ini dihentikan oleh Anda</strong> ({{ $run->completed_at?->format('d M Y H:i') }}), jadi story otomatis ditutup Gagal tanpa perlu keputusan lagi. Hasil setengah jadi tidak ikut ke kode utama; story bisa dijalankan ulang kapan saja.</p></div>
 @elseif ($story->isAccepted())
     <div class="notice-bar"><span class="notice-icon">✓</span><p><strong>Keputusan final PO: {{ $story->acceptanceLabel() }}</strong> ({{ $story->accepted_at?->format('d M Y H:i') }}). {{ $story->isLockedFromExecution() ? 'Story terkunci.' : 'Story bisa dieksekusi ulang dari halaman project.' }}</p></div>
 @elseif ($run->status === 'COMPLETED')
@@ -157,6 +164,11 @@
     </div>
 @elseif ($run->status === 'BLOCKED')
     <p class="discussion-banner discussion-banner--danger"><strong>Eksekusi diblokir.</strong> {{ \App\Support\Ui\FriendlyText::clean($run->summary) }}</p>
+@elseif ($run->status === 'FAILED' && $stoppedByPo)
+    <div class="discussion-banner">
+        <p><strong>Dihentikan paksa oleh PO.</strong> {{ \App\Support\Ui\FriendlyText::clean($run->summary) }} Ini bukan kesalahan sistem: tim berhenti karena tombol atau perintah henti.</p>
+        <p>Pekerjaan yang setengah jadi disimpan di cabang {{ $run->work_branch ?: 'run ini' }} dan tidak ikut ke kode utama.</p>
+    </div>
 @elseif ($run->status === 'FAILED')
     <div class="discussion-banner discussion-banner--danger">
         <p><strong>Eksekusi gagal ({{ \App\Support\Ui\FriendlyText::code($run->error_code) }}).</strong> {{ $run->summary ? \App\Support\Ui\FriendlyText::clean($run->summary) : 'Penyebab tidak tercatat.' }}</p>

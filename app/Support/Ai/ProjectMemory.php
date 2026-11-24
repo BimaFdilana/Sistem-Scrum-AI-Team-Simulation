@@ -3,8 +3,10 @@
 namespace App\Support\Ai;
 
 use App\Models\ExecutionFinding;
+use App\Models\ExecutionRun;
 use App\Models\Project;
 use App\Models\Story;
+use App\Support\Execution\ExecutionStopper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -77,7 +79,11 @@ class ProjectMemory
     private function rejectedSection(Project $project): string
     {
         $stories = Story::query()->where('project_id', $project->id)
-            ->where('acceptance_status', 'GAGAL')->latest('updated_at')->limit(12)->get();
+            ->where('acceptance_status', 'GAGAL')
+            // Dihentikan paksa PO bukan penolakan hasil: hasilnya tidak pernah dinilai.
+            ->where(fn (Builder $query) => $query->whereNull('accepted_execution_run_id')
+                ->orWhereNotIn('accepted_execution_run_id', ExecutionRun::query()->select('id')->where('error_code', ExecutionStopper::CODE)))
+            ->latest('updated_at')->limit(12)->get();
         if ($stories->isEmpty()) {
             return '';
         }

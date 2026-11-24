@@ -8,10 +8,12 @@ use App\Models\ChatCommand;
 use App\Models\ChatMessage;
 use App\Models\ExecutionRun;
 use App\Models\ExecutionTask;
+use App\Models\PermissionRequest;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\Story;
 use App\Models\User;
+use App\Support\Ai\ProjectMemory;
 use App\Support\Chat\SprintChat;
 use App\Support\Chat\StopIntent;
 use App\Support\Execution\ExecutionStopper;
@@ -113,6 +115,64 @@ class StopExecutionTest extends TestCase
         $report = ChatMessage::query()->where('execution_run_id', $run->id)->latest('id')->first();
         $this->assertStringContainsString('dihentikan paksa atas perintah Anda', $report->content);
         $this->assertStringNotContainsString('Perintah gagal dikerjakan', $report->content);
+    }
+
+    public function test_stopping_closes_the_story_and_the_run_page_asks_for_nothing_more(): void
+    {
+        ['user' => $user, 'run' => $run, 'story' => $story] = $this->setupRun();
+        PermissionRequest::query()->create(['execution_run_id' => $run->id, 'title' => 'Izin', 'payload' => [], 'status' => 'APPROVED', 'requested_by' => $user->id]);
+
+        app(ExecutionStopper::class)->stop($run);
+
+        $story->refresh();
+        $this->assertSame('GAGAL', $story->acceptance_status);
+        $this->assertSame($run->id, (int) $story->accepted_execution_run_id);
+        $this->assertFalse($story->isLockedFromExecution(), 'story yang dihentikan tetap bisa dijalankan ulang');
+
+        $this->actingAs($user)->get(route('stories.executions.show', [$story, $run]))
+            ->assertOk()
+            ->assertSee('Eksekusi ini dihentikan oleh Anda')
+            ->assertSee('disetujui')
+            ->assertSee('dihentikan PO')
+            ->assertDontSee('tidak bisa diterima sebagai Berhasil')
+            ->assertDontSee('Tandai Gagal');
+    }
+
+    public function test_story_already_decided_is_not_changed_by_a_later_stop(): void
+    {
+        ['run' => $run, 'story' => $story] = $this->setupRun();
+        $story->forceFill(['acceptance_status' => 'BERHASIL', 'accepted_at' => now()])->save();
+
+        app(ExecutionStopper::class)->stop($run);
+
+        $this->assertSame('BERHASIL', $story->fresh()->acceptance_status);
+    }
+
+    public function test_stopped_story_is_not_remembered_as_rejected_by_the_po(): void
+    {
+        ['project' => $project, 'run' => $run, 'story' => $story] = $this->setupRun();
+        $rejected = Story::create(['project_id' => $project->id, 'title' => 'Ditolak sungguhan', 'origin' => 'CHAT', 'acceptance_status' => 'GAGAL']);
+        app(ExecutionStopper::class)->stop($run);
+
+        $section = (new \ReflectionMethod(ProjectMemory::class, 'rejectedSection'))->invoke(app(ProjectMemory::class), $project);
+
+        $this->assertStringContainsString('Ditolak sungguhan', $section);
+        $this->assertStringNotContainsString($story->title, $section);
+    }
+
+    public function test_migration_closes_stories_left_open_by_an_earlier_stop(): void
+    {
+        ['run' => $run, 'story' => $story] = $this->setupRun();
+        $run->forceFill(['status' => 'FAILED', 'error_code' => ExecutionStopper::CODE, 'completed_at' => now()])->save();
+        $retried = $this->setupRun();
+        $retried['run']->forceFill(['status' => 'FAILED', 'error_code' => ExecutionStopper::CODE])->save();
+        ExecutionRun::query()->create(['story_id' => $retried['story']->id, 'requested_by' => $retried['user']->id, 'status' => 'EXECUTING', 'mode' => 'worktree']);
+
+        (require database_path('migrations/2026_11_24_025649_close_stories_left_open_after_stop_by_po.php'))->up();
+
+        $this->assertSame('GAGAL', $story->fresh()->acceptance_status);
+        $this->assertSame($run->id, (int) $story->fresh()->accepted_execution_run_id);
+        $this->assertNull($retried['story']->fresh()->acceptance_status, 'story yang sudah dijalankan ulang tidak disentuh');
     }
 
     public function test_running_job_does_not_overwrite_a_stopped_run(): void
