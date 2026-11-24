@@ -63,6 +63,31 @@ class StoriesTest extends TestCase
         $this->assertSame(['US-01', 'US-02'], Story::query()->orderBy('id')->get()->map->display_id->all());
     }
 
+    public function test_story_id_continues_after_chat_command_stories_without_a_key(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createProject();
+        $actor = Actor::query()->where('name', 'Administrator')->sole();
+        $sprint = $this->createSprint($project, 'Sprint 4');
+        $form = [
+            'actor_id' => $actor->id,
+            'sprint_purpose' => 'Mencapai hasil yang dapat diverifikasi.',
+            'acceptance_criteria' => 'Hasil memenuhi kriteria bisnis yang disepakati.',
+        ];
+
+        foreach (['Story one', 'Story two'] as $feature) {
+            $this->actingAs($owner)->post('/sprints/'.$sprint->id.'/stories', ['title' => $feature] + $form);
+        }
+        // Story dari perintah chat Scrum Master tidak punya user_story_key.
+        Story::query()->create(['project_id' => $project->id, 'title' => 'Perintah PO dari chat', 'user_story_key' => null]);
+
+        $this->actingAs($owner)->post('/sprints/'.$sprint->id.'/stories', ['title' => 'Mencetak dokumen TOR'] + $form)
+            ->assertRedirect('/projects/'.$project->id)
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('US-03', Story::query()->where('title', 'Mencetak dokumen TOR')->sole()->user_story_key);
+    }
+
     public function test_incomplete_story_details_are_rejected(): void
     {
         $owner = User::factory()->create();

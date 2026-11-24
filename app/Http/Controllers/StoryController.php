@@ -76,9 +76,13 @@ class StoryController extends Controller
 
         DB::transaction(function () use ($request, $sprint): void {
             $project = $sprint->project()->lockForUpdate()->firstOrFail();
-            $lastKey = $project->stories()->orderByDesc('id')->value('user_story_key');
-            $lastNumber = preg_match('/^US-(\d+)$/', (string) $lastKey, $matches) ? (int) $matches[1] : 0;
-            $number = $lastNumber + 1;
+            // Nomor tertinggi dari seluruh story US-NN di project. Story perintah chat tidak punya
+            // kode, jadi story terakhir (menurut id) tidak bisa dijadikan patokan.
+            $number = $project->stories()
+                ->where('user_story_key', 'like', 'US-%')
+                ->pluck('user_story_key')
+                ->map(fn (string $key): int => preg_match('/^US-(\d+)$/', $key, $matches) ? (int) $matches[1] : 0)
+                ->max() + 1;
 
             $project->stories()->create([
                 ...$request->validated(),
