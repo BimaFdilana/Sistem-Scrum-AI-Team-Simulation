@@ -268,7 +268,8 @@ class ProjectFileInventory
                         return true;
                     }
                 ),
-                RecursiveIteratorIterator::SELF_FIRST
+                RecursiveIteratorIterator::SELF_FIRST,
+                RecursiveIteratorIterator::CATCH_GET_CHILD // folder tak terbaca dilewati, inventaris tetap terisi
             );
 
             foreach ($iterator as $file) {
