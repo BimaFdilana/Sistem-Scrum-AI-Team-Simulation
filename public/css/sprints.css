@@ -44,3 +44,15 @@
 .fibonacci-progress-error { margin: 16px 0 0; padding: 10px 12px; border: 1px solid rgba(var(--danger-rgb),.35); border-radius: 9px; background: rgba(var(--danger-rgb),.08); color: var(--danger); }
 @media (max-width: 640px) { .story-estimation-approve { align-items: stretch; flex-direction: column; } .story-estimation-approve select, .story-estimation-approve .button { width: 100%; } }
 @media (max-width: 720px) { .sprint-story-row .story-card-head { flex-wrap: wrap; } .sprint-story-row .story-card-head .button { margin-left: 0; } }
+/* Laporan Sprint Review */
+.review-report-form{display:grid;gap:16px;max-width:980px}
+.review-report-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.review-report-label{margin:6px 0 8px;color:var(--text);font-size:12px;font-weight:600}
+.review-report-label small{margin-left:5px;color:var(--quiet);font-size:10px;font-weight:400}
+.review-report-finding{display:grid;gap:6px;margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px}
+.review-report-finding legend{padding:0 4px;color:var(--muted);font-size:10px}
+.review-report-finding input,.review-report-finding textarea,.review-report-signers input{width:100%;padding:9px 11px;border:1px solid var(--line-strong);border-radius:8px;background:var(--input-bg);color:var(--text);font:inherit;font-size:12px}
+.review-report-signers{display:grid;grid-template-columns:1.4fr 1.2fr .9fr;gap:6px 8px}
+.review-report-signers>span{color:var(--quiet);font-size:10px;font-weight:600}
+.review-report-actions{position:sticky;bottom:0;padding:12px 0;background:var(--bg)}
+@media(max-width:760px){.review-report-grid,.review-report-signers{grid-template-columns:1fr}.review-report-signers>span{display:none}}

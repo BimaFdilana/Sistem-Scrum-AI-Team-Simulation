@@ -28,6 +28,11 @@ class Project extends Model
         'status',
     ];
 
+    protected function casts(): array
+    {
+        return ['report_settings' => 'array'];
+    }
+
     protected static function booted(): void
     {
         static::created(function (Project $project): void {

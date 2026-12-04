@@ -32,6 +32,9 @@
                     <button class="button button-ghost" type="submit" onclick="return handleConfirm(event, {title: 'Buka kunci sprint?', message: 'Sprint kembali ke Perencanaan: Anda bisa menambah atau mengubah story dan meminta estimasi ulang. Story yang sudah diterima tetap terkunci. Setelah selesai, setujui lagi lalu klik Mulai Sprint.', confirmLabel: 'Ya, buka kunci'})">🔓 Buka kunci sprint</button>
                 </form>
             @endif
+            @if ($sprint->stories_count > 0)
+                <a class="button button-ghost" href="{{ route('sprints.review-report.edit', $sprint) }}">📄 Export Laporan Review (Word)</a>
+            @endif
         </div>
         @if ($sprint->status === 'ACTIVE')
             <p class="sprint-lock-note">Sprint ini terkunci karena sedang berjalan. Untuk menambah story atau estimasi ulang, klik <strong>Buka kunci sprint</strong>.</p>

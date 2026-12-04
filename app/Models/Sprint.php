@@ -33,6 +33,7 @@ class Sprint extends Model
             'scope_approved_at' => 'datetime',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
+            'review_report' => 'array',
         ];
     }
 
