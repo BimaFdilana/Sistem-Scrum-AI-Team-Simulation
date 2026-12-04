@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Project;
 use App\Support\Demo\DemoContents;
+use App\Support\Demo\DemoDatabaseInspector;
 use App\Support\Demo\DemoServerManager;
 use App\Support\Execution\ProjectRuns;
 use App\Support\Release\ReleaseManager;
@@ -33,8 +34,12 @@ class ProjectPagesController extends Controller
         ]);
     }
 
-    public function release(Project $project, DemoServerManager $demos, ReleaseManager $releases): View
+    public function release(Request $request, Project $project, DemoServerManager $demos, ReleaseManager $releases): View
     {
+        if ($request->query('tab') === 'database') {
+            return $this->database($request, $project, $demos);
+        }
+
         $demo = $demos->runningFor($project);
         try {
             $release = $releases->status($project);
@@ -48,6 +53,39 @@ class ProjectPagesController extends Controller
             'demoUrl' => $demo ? $demos->url($demo, request()->getHost()) : null,
             'demoContents' => DemoContents::for($project),
             'release' => $release,
+            'activePage' => 'release',
+        ]);
+    }
+
+    /** Tab Database: struktur, diagram relasi, dan contoh isi database demo (hanya-baca). */
+    private function database(Request $request, Project $project, DemoServerManager $demos): View
+    {
+        $inspector = DemoDatabaseInspector::for($project);
+        $tables = [];
+        $selected = null;
+        $rows = null;
+        $error = null;
+
+        try {
+            if ($inspector->exists()) {
+                $tables = $inspector->tables();
+                $selected = collect($tables)->firstWhere('name', (string) $request->query('table'));
+                $rows = $selected ? $inspector->rows($selected['name'], max(1, (int) $request->query('page', 1))) : null;
+            }
+        } catch (\Throwable $exception) {
+            $error = 'Database demo tidak bisa dibaca: '.Str::limit($exception->getMessage(), 200);
+        }
+
+        return view('projects.release', [
+            'project' => $project,
+            'tab' => 'database',
+            'demo' => $demos->runningFor($project),
+            'databaseExists' => $inspector->exists(),
+            'databaseSize' => $inspector->sizeBytes(),
+            'tables' => $tables,
+            'selected' => $selected,
+            'rows' => $rows,
+            'databaseError' => $error,
             'activePage' => 'release',
         ]);
     }

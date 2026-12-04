@@ -270,6 +270,12 @@ class DemoServerManager
         ]);
     }
 
+    /** Lokasi database SQLite demo sebuah project (terpisah dari database project aslinya). */
+    public static function databasePath(Project $project): string
+    {
+        return storage_path('app/demo-db/project-'.$project->id.'.sqlite');
+    }
+
     /**
      * Env proses demo: paksa SQLite lokal + driver file agar tidak butuh
      * MySQL/Redis di host demo. Migrasi dijalankan sekali saat DB masih kosong.
@@ -278,12 +284,12 @@ class DemoServerManager
      */
     protected function demoEnvironment(string $projectRoot, Project $project, string $log): array
     {
-        $dir = storage_path('app/demo-db');
+        $dir = dirname(self::databasePath($project));
         if (! is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
 
-        $database = $dir.'/project-'.$project->id.'.sqlite';
+        $database = self::databasePath($project);
         $this->databaseWasReset = false;
         $orphans = $this->orphanMigrations($database, $projectRoot);
         if ($orphans !== []) {
