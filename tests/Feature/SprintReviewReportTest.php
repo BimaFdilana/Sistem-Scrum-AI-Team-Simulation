@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\AiUnavailableException;
+use App\Models\ChatCommand;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\Story;
 use App\Models\User;
+use App\Services\ScrumMasterClient;
+use App\Support\Chat\SprintChat;
+use App\Support\Reports\SprintReviewFindings;
 use DOMDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -147,5 +152,80 @@ class SprintReviewReportTest extends TestCase
             ->post(route('sprints.review-report.download', $sprint), $this->validForm(['tanggal' => '12-10-2026', 'nama_aplikasi' => '']))
             ->assertRedirect(route('sprints.review-report.edit', $sprint))
             ->assertSessionHasErrors(['tanggal', 'nama_aplikasi']);
+    }
+
+    private function withChatCommand(User $user, Sprint $sprint): void
+    {
+        ChatCommand::query()->create(['user_id' => $user->id, 'chat_conversation_id' => SprintChat::conversation($user, $sprint)->id, 'sprint_id' => $sprint->id, 'project_id' => $sprint->project_id, 'command' => 'tambahkan verifikasi Wadir II sebelum SPI', 'title' => 'Verifikasi Wadir II sebelum SPI', 'phase' => ChatCommand::CONFIRMED]);
+    }
+
+    public function test_traces_collect_po_commands_new_stories_and_rejections(): void
+    {
+        ['user' => $user, 'project' => $project, 'sprint' => $sprint] = $this->sprintWithStories();
+        $this->withChatCommand($user, $sprint);
+        $next = Sprint::create(['backlog_id' => $sprint->backlog_id, 'project_id' => $project->id, 'name' => 'Sprint 3: Verifikasi', 'status' => 'PLANNING', 'revision' => 1]);
+        Story::create(['project_id' => $project->id, 'sprint_id' => $next->id, 'user_story_key' => 'US-38', 'title' => 'Alur Wadir II', 'origin' => 'BACKLOG']);
+
+        $traces = app(SprintReviewFindings::class)->traces($sprint);
+
+        $this->assertSame(['Verifikasi Wadir II sebelum SPI'], $traces['perintah']);
+        $this->assertSame(['US-38 — Alur Wadir II (dijadwalkan: Sprint 3)'], $traces['story_baru']);
+        $this->assertSame(['US-09 — Sebagai Pengusul dapat mengirim usulan'], $traces['ditolak']);
+    }
+
+    public function test_form_warns_that_the_ai_draft_uses_the_scrum_master_quota(): void
+    {
+        ['user' => $user, 'sprint' => $sprint] = $this->sprintWithStories();
+        $this->withChatCommand($user, $sprint);
+
+        $this->actingAs($user)->get(route('sprints.review-report.edit', $sprint))
+            ->assertOk()
+            ->assertSee('Susun dengan Scrum Master AI')
+            ->assertSee('Memakai token / kuota model AI Scrum Master setiap kali diklik.')
+            ->assertSee('memakai token / kuota model AI Scrum Master (satu kali permintaan)')
+            ->assertSee('formaction="'.route('sprints.review-report.findings', $sprint).'"', false)
+            ->assertSee('1 perintah PO lewat chat');
+    }
+
+    public function test_ai_draft_fills_the_findings_and_keeps_the_other_inputs(): void
+    {
+        ['user' => $user, 'project' => $project, 'sprint' => $sprint] = $this->sprintWithStories();
+        $this->withChatCommand($user, $sprint);
+        $this->mock(ScrumMasterClient::class, fn ($mock) => $mock->shouldReceive('sendMessage')->once()
+            ->withArgs(fn (string $prompt) => str_contains($prompt, 'Verifikasi Wadir II sebelum SPI') && str_contains($prompt, 'US-09'))
+            ->andReturn("Berikut draftnya:\n```json\n[{\"judul\":\"Penyesuaian Alur Verifikasi Wadir II\",\"uraian\":\"Usulan wajib melalui Wadir II.\",\"tindak_lanjut\":\"Dirumuskan sebagai US-38 untuk Sprint 3.\"}]\n```"));
+
+        $this->actingAs($user)->post(route('sprints.review-report.findings', $sprint), $this->validForm(['temuan' => [['judul' => 'Temuan lama']]]))
+            ->assertRedirect(route('sprints.review-report.edit', $sprint).'#temuan')
+            ->assertSessionHas('status', fn (string $status) => str_contains($status, 'Draf 1 temuan'));
+
+        $review = $sprint->fresh()->review_report;
+        $this->assertSame('Penyesuaian Alur Verifikasi Wadir II', $review['temuan'][0]['judul']);
+        $this->assertCount(1, $review['temuan']);
+        $this->assertSame('2026-10-12', $review['tanggal'], 'isian lain ikut tersimpan');
+        $this->assertSame('Budi Santoso, S.T', $project->fresh()->report_settings['penandatangan'][0]['nama']);
+    }
+
+    public function test_ai_failure_keeps_the_findings_and_says_why(): void
+    {
+        ['user' => $user, 'sprint' => $sprint] = $this->sprintWithStories();
+        $this->withChatCommand($user, $sprint);
+        $this->mock(ScrumMasterClient::class, fn ($mock) => $mock->shouldReceive('sendMessage')->andThrow(new AiUnavailableException('QUOTA_EXHAUSTED')));
+
+        $this->actingAs($user)->post(route('sprints.review-report.findings', $sprint), $this->validForm(['temuan' => [['judul' => 'Temuan manual']]]))
+            ->assertSessionHas('error', fn (string $error) => str_contains($error, 'kuota model AI habis'));
+
+        $this->assertSame('Temuan manual', $sprint->fresh()->review_report['temuan'][0]['judul']);
+    }
+
+    public function test_without_traces_the_ai_is_not_called(): void
+    {
+        ['user' => $user, 'project' => $project] = $this->sprintWithStories();
+        $quiet = Sprint::create(['backlog_id' => $project->backlog->id, 'project_id' => $project->id, 'name' => 'Sprint 9', 'status' => 'ACTIVE', 'revision' => 1]);
+        Story::create(['project_id' => $project->id, 'sprint_id' => $quiet->id, 'user_story_key' => 'US-90', 'title' => 'Beres', 'origin' => 'BACKLOG', 'acceptance_status' => 'BERHASIL']);
+        $this->mock(ScrumMasterClient::class, fn ($mock) => $mock->shouldNotReceive('sendMessage'));
+
+        $this->actingAs($user)->post(route('sprints.review-report.findings', $quiet), $this->validForm())
+            ->assertSessionHas('error', fn (string $error) => str_contains($error, 'Kuota AI tidak dipakai'));
     }
 }

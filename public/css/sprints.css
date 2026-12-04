@@ -56,3 +56,6 @@
 .review-report-signers>span{color:var(--quiet);font-size:10px;font-weight:600}
 .review-report-actions{position:sticky;bottom:0;padding:12px 0;background:var(--bg)}
 @media(max-width:760px){.review-report-grid,.review-report-signers{grid-template-columns:1fr}.review-report-signers>span{display:none}}
+.review-report-ai{display:grid;gap:6px;justify-items:start;margin-bottom:8px}
+.review-report-ai .review-report-label{margin-bottom:0}
+.review-report-warning{margin:0;padding:7px 10px;border:1px solid rgba(var(--amber-rgb),.35);border-radius:8px;background:rgba(var(--amber-rgb),.07);color:var(--amber);font-size:11px}

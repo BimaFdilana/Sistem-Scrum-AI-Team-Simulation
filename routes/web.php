@@ -125,6 +125,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/sprints/{sprint}/reopen', [SprintController::class, 'reopen'])->name('sprints.reopen');
     Route::get('/sprints/{sprint}/laporan-review', [SprintReviewReportController::class, 'edit'])->name('sprints.review-report.edit');
     Route::post('/sprints/{sprint}/laporan-review', [SprintReviewReportController::class, 'download'])->middleware('throttle:20,1')->name('sprints.review-report.download');
+    Route::post('/sprints/{sprint}/laporan-review/temuan-ai', [SprintReviewReportController::class, 'draftFindings'])->middleware('throttle:6,1')->name('sprints.review-report.findings');
     Route::post('/sprints/{sprint}/start', [SprintController::class, 'start'])->name('sprints.start');
     Route::post('/sprints/{sprint}/generate-goal', [SprintController::class, 'generateGoal'])->name('sprints.goal.generate');
 });

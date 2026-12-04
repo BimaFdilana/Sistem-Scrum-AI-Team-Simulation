@@ -14,6 +14,8 @@
         </div>
     </section>
 
+    @if (session('status'))<div class="success-banner" role="status">{{ session('status') }}</div>@endif
+    @if (session('error'))<div class="form-alert" role="alert">{{ session('error') }}</div>@endif
     @if ($errors->any())
         <div class="form-alert" role="alert">Periksa kembali isian: {{ $errors->first() }}</div>
     @endif
@@ -37,7 +39,18 @@
             <div class="field-group"><label for="rr-tanggal">Tanggal pelaksanaan <span>*</span></label><input id="rr-tanggal" type="date" name="tanggal" value="{{ old('tanggal', $settings['tanggal']) }}" required></div>
             <div class="field-group"><label for="rr-ringkasan">1. Ringkasan hasil demonstrasi</label><textarea id="rr-ringkasan" name="ringkasan" rows="5" maxlength="5000">{{ old('ringkasan', $settings['ringkasan']) }}</textarea></div>
 
-            <p class="review-report-label">3. Temuan / masukan dan tindak lanjut <small>baris dengan judul kosong diabaikan</small></p>
+            <div class="review-report-ai" id="temuan">
+                <p class="review-report-label">3. Temuan / masukan dan tindak lanjut <small>baris dengan judul kosong diabaikan</small></p>
+                <p class="field-help">Jejak tercatat di sprint ini: {{ $traceCounts['perintah'] }} perintah PO lewat chat · {{ $traceCounts['story_baru'] }} story baru untuk sprint berikutnya · {{ $traceCounts['ditolak'] }} story ditolak · {{ $traceCounts['qa'] }} temuan penting QA.</p>
+                @if ($hasTraces)
+                    <button class="button button-ghost" type="submit"
+                        formaction="{{ route('sprints.review-report.findings', $sprint) }}"
+                        onclick="return handleConfirm(event, {title: 'Susun temuan dengan Scrum Master AI?', message: 'Fitur ini memakai token / kuota model AI Scrum Master (satu kali permintaan). Isian lain di form ikut disimpan, dan isian temuan di bawah akan DIGANTI dengan draf dari AI. Prosesnya bisa memakan waktu hingga satu menit.', confirmLabel: 'Ya, pakai kuota AI'})">✨ Susun dengan Scrum Master AI</button>
+                    <p class="review-report-warning">⚠ Memakai token / kuota model AI Scrum Master setiap kali diklik.@if ($quota) Saat ini kuota model {{ $quota['model'] }} tercatat habis, jadi permintaan kemungkinan gagal.@endif</p>
+                @else
+                    <p class="field-help">Belum ada jejak untuk dirangkum AI. Isi temuan manual bila ada masukan dari sesi review.</p>
+                @endif
+            </div>
             @foreach ($findings as $i => $finding)
                 <fieldset class="review-report-finding">
                     <legend>Temuan {{ $i + 1 }}</legend>
