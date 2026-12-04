@@ -18,11 +18,14 @@
                         <button class="button button-ghost" type="button" data-demo-pass-copy>Salin</button>
                     </div>
                     <p class="field-help" data-demo-pass-note role="status" hidden></p>
+                    @php($loginLabel = $demo->credentials['login_label'] ?? 'Email')
+                    <p class="field-help">Masuk ke demo dengan <strong>{{ $loginLabel }}</strong> di bawah dan kata sandi di atas.</p>
                     <ul class="bk-account-list">
                         @foreach ($demoAccounts as $account)
+                            @php($login = ($account['login'] ?? '') !== '' ? $account['login'] : ($account['email'] ?? ''))
                             <li>
-                                <code>{{ $account['email'] }}</code>
-                                <span>{{ $account['name'] ?: 'Tanpa nama' }}@if (filled($account['role'] ?? null)) · <strong>{{ $account['role'] }}</strong>@endif</span>
+                                <code title="{{ $loginLabel }}">@if ($loginLabel !== 'Email'){{ $loginLabel }}: @endif{{ $login !== '' ? $login : '—' }}</code>
+                                <span>{{ $account['name'] ?: 'Tanpa nama' }}@if (filled($account['role'] ?? null)) · <strong>{{ $account['role'] }}</strong>@endif @if ($loginLabel !== 'Email' && filled($account['email'] ?? null))<small>{{ $account['email'] }}</small>@endif</span>
                             </li>
                         @endforeach
                     </ul>
@@ -30,7 +33,7 @@
             @elseif ($demo->credentials === null)
                 <p class="field-help">Akun masuk dibuat saat demo dinyalakan. Demo ini dinyalakan sebelum fitur akun ada: hentikan lalu jalankan ulang demo untuk menampilkan akun dan kata sandinya.</p>
             @else
-                <p class="field-help">Tidak ada akun yang bisa ditampilkan: database demo belum punya tabel pengguna dengan email dan password, atau seeder project belum mengisinya.</p>
+                <p class="field-help">Tidak ada akun yang bisa ditampilkan: database demo belum punya tabel pengguna dengan email (atau NIP/username) dan password, atau seeder project belum mengisinya.</p>
             @endif
         @else
             <p>Jalankan project di server demo sementara (port unik per project).</p>

@@ -92,6 +92,49 @@ class DemoAccountsTest extends TestCase
         $this->assertSame(['hash-asli', 'hash-asli', 'hash-asli'], array_column(array_slice($this->seeded($path), 12), 'password'));
     }
 
+    public function test_project_that_logs_in_with_nip_lists_the_nip_as_login(): void
+    {
+        $path = $this->demoDatabase('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, nip TEXT, password TEXT, role TEXT)', [
+            ['name' => 'Admin', 'email' => 'admin@demo.test', 'nip' => '198001012005011001', 'password' => 'x', 'role' => 'admin'],
+            ['name' => 'Tanpa NIP', 'email' => 'lain@demo.test', 'nip' => null, 'password' => 'x', 'role' => 'pengusul'],
+        ]);
+
+        $result = app(DemoAccounts::class)->provision($path);
+
+        $this->assertSame('NIP', $result['login_label']);
+        $this->assertSame(['198001012005011001', ''], array_column($result['accounts'], 'login'));
+        $this->assertSame(['admin@demo.test', 'lain@demo.test'], array_column($result['accounts'], 'email'));
+    }
+
+    public function test_empty_nip_column_falls_back_to_email_and_nip_only_table_still_works(): void
+    {
+        $emailOnly = app(DemoAccounts::class)->provision($this->demoDatabase('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, nip TEXT, password TEXT)', [['email' => 'a@demo.test', 'nip' => '', 'password' => 'x']]));
+        $this->assertSame('Email', $emailOnly['login_label']);
+        $this->assertSame(['a@demo.test'], array_column($emailOnly['accounts'], 'login'));
+
+        $nipOnly = app(DemoAccounts::class)->provision($this->demoDatabase('CREATE TABLE users (id INTEGER PRIMARY KEY, nip TEXT, password TEXT)', [['nip' => '1990', 'password' => 'x']]));
+        $this->assertSame('NIP', $nipOnly['login_label']);
+        $this->assertSame(['1990'], array_column($nipOnly['accounts'], 'login'));
+    }
+
+    public function test_project_page_shows_nip_for_projects_that_log_in_with_nip(): void
+    {
+        $project = Project::query()->create(['name' => 'DN2', 'project_type' => 'NEW_PROJECT', 'stack' => 'Laravel', 'status' => 'BASELINE_READY']);
+        $demo = new DemoServer(['project_id' => $project->id, 'port' => 9105, 'status' => 'RUNNING', 'credentials' => [
+            'password' => 'RAHASIA', 'login_label' => 'NIP',
+            'accounts' => [['name' => 'Admin Demo', 'email' => 'admin@demo.test', 'login' => '198001012005011001', 'role' => 'admin']],
+        ]]);
+        $this->mock(DemoServerManager::class, function ($mock) use ($demo): void {
+            $mock->shouldReceive('runningFor')->andReturn($demo);
+            $mock->shouldReceive('url')->andReturn('http://demo.test:9105');
+        });
+
+        $this->actingAs(User::factory()->create())->get(route('projects.release.show', $project))
+            ->assertOk()
+            ->assertSee('NIP: 198001012005011001')
+            ->assertSee('Masuk ke demo dengan <strong>NIP</strong>', false);
+    }
+
     public function test_databases_without_a_usable_users_table_yield_no_accounts_and_no_error(): void
     {
         $empty = ['password' => null, 'accounts' => []];

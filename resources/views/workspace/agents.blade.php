@@ -7,7 +7,10 @@
             <h1>Agent team</h1>
             <p class="page-subtitle">Pilih profil untuk konsultasi sesuai perannya. Chat tidak mengubah source code atau menjalankan task; eksekusi tetap terkunci sampai isolasi workspace diverifikasi.</p>
         </div>
-        <span class="count-pill">{{ count($agents) }} agents</span>
+        <div class="activity-heading-actions">
+            <span class="count-pill">{{ count($agents) }} agents</span>
+            <a class="button button-primary activity-back-link" href="{{ route('agents.activity.pdf', ['slug' => 'semua'], false) }}">Export semua log (PDF)</a>
+        </div>
     </section>
 
     <section class="agent-directory-list">
@@ -43,6 +46,7 @@
                          kini dipilih sekali untuk semua agent di halaman AI Providers. --}}
                     <a class="button button-secondary" href="{{ route('ai-model.index') }}">Model AI</a>
                     <a class="button button-secondary" href="{{ $activityUrl }}">Log activity</a>
+                    <a class="button button-secondary" href="{{ route('agents.activity.pdf', ['slug' => $agent['slug']], false) }}">Export PDF</a>
                 </div>
             </article>
         @endforeach

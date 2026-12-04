@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\ActorController;
+use App\Http\Controllers\AgentActivityController;
 use App\Http\Controllers\AiModelController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\ChatCommandController;
@@ -63,7 +64,8 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/settings/github', [GithubSettingsController::class, 'update'])->middleware('throttle:10,1')->name('settings.github.update');
     Route::post('/settings/github/test', [GithubSettingsController::class, 'test'])->middleware('throttle:10,1')->name('settings.github.test');
     Route::post('/settings/github/disconnect', [GithubSettingsController::class, 'disconnect'])->name('settings.github.disconnect');
-    Route::get('/agents/{slug}/activity', [WorkspaceController::class, 'agentActivity'])->name('agents.activity');
+    Route::get('/agents/{slug}/activity', [AgentActivityController::class, 'show'])->name('agents.activity');
+    Route::get('/agents/{slug}/activity/pdf', [AgentActivityController::class, 'pdf'])->middleware('throttle:10,1')->name('agents.activity.pdf');
     Route::get('/agents/{slug}/chat', [ChatController::class, 'profileChat'])->name('agents.chat');
     Route::post('/agents/{slug}/chat/messages', [ChatController::class, 'storeForProfile'])
         ->middleware('throttle:30,1')

@@ -7,8 +7,6 @@ use App\Models\ExecutionRun;
 use App\Models\PermissionRequest;
 use App\Models\Project;
 use App\Models\Story;
-use App\Models\StoryEstimationAgentRun;
-use App\Models\Task;
 use App\Services\AiStatusService;
 use App\Services\ScrumMasterClient;
 use Illuminate\Support\Facades\Schema;
@@ -57,32 +55,6 @@ class WorkspaceController extends Controller
             ],
             'activities' => $activities,
             'activePage' => 'dashboard',
-        ]);
-    }
-
-    public function agentActivity(string $slug): View
-    {
-        $agent = collect(config('agents.profiles'))->firstWhere('slug', $slug);
-        abort_unless($agent, 404);
-
-        $tasks = Task::query()
-            ->with(['story.project'])
-            ->where('assignee_profile', $agent['profile'])
-            ->latest('created_at')
-            ->get();
-        $estimationRuns = Schema::hasTable('story_estimation_agent_runs')
-            ? StoryEstimationAgentRun::query()
-                ->with(['estimationRun.story.project'])
-                ->where('profile_slug', $agent['slug'])
-                ->latest('created_at')
-                ->get()
-            : collect();
-
-        return view('workspace.agent-activity', [
-            'agent' => $agent,
-            'tasks' => $tasks,
-            'estimationRuns' => $estimationRuns,
-            'activePage' => 'agent-activity',
         ]);
     }
 

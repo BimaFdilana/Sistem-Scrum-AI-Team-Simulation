@@ -31,3 +31,16 @@ img.agent-avatar {
     background: rgba(148, 163, 184, .12);
     border: 1px solid rgba(148, 163, 184, .18);
 }
+/* Log activity: aksi heading, filter tanggal, jenis, paginasi. */
+.activity-heading-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.activity-filter{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:0 0 12px}
+.activity-filter label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:10px;font-weight:600}
+.activity-filter input{min-height:36px;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:transparent;color:var(--text);font-size:12px}
+.activity-filter-reset{align-self:center;color:var(--muted);font-size:11px}
+.activity-panel+.activity-panel{margin-top:14px}
+.activity-when{white-space:nowrap;color:var(--muted)}
+.activity-kind{display:inline-block;padding:2px 8px;border:1px solid var(--line-strong);border-radius:999px;font-size:10px;white-space:nowrap}
+.activity-table td strong{font-weight:500;white-space:pre-line;overflow-wrap:anywhere}
+.activity-more summary{cursor:pointer;font-size:12px;overflow-wrap:anywhere}
+.activity-more p{white-space:pre-line;overflow-wrap:anywhere}
+.activity-pages{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
